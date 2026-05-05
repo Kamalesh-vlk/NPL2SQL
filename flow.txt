@@ -1,0 +1,549 @@
+PROJECT: Local Text-to-SQL RAG with Self-Correction
+
+PURPOSE:
+This project converts a natural language question into SQL, validates the SQL,
+executes it on a local SQLite database, and returns the result.
+
+It is inspired by the AWS Text-to-SQL blog architecture, but this version runs
+fully locally without AWS credentials.
+
+============================================================
+1. HIGH LEVEL FLOW
+============================================================
+
+User Question
+   ↓
+Streamlit UI / FastAPI API
+   ↓
+Retrieve relevant schema from FAISS vector store
+   ↓
+Generate SQL using rule-based logic or Gemini later
+   ↓
+Validate SQL using SQLite EXPLAIN QUERY PLAN
+   ↓
+If SQL has error, self-correction loop tries to fix it
+   ↓
+Execute valid SQL on SQLite database
+   ↓
+Return generated SQL + result table
+
+
+============================================================
+2. LOCAL ARCHITECTURE VS AWS BLOG ARCHITECTURE
+============================================================
+
+AWS Blog Component              Local Project Component
+------------------------------------------------------------
+AWS Glue Data Catalog           database/schema_reader.py
+Amazon Titan Embeddings         sentence-transformers
+Amazon OpenSearch               FAISS
+Amazon Bedrock Claude           Rule-based SQL / Gemini later
+Amazon Athena                   SQLite
+Athena SQL validation           SQLite EXPLAIN QUERY PLAN
+Self-correction loop            correction/self_corrector.py
+
+
+============================================================
+3. PROJECT FOLDER STRUCTURE
+============================================================
+
+text-to-sql-rag/
+│
+├── app/
+│   ├── main.py
+│   └── config.py
+│
+├── database/
+│   ├── create_sample_db.py
+│   ├── db.py
+│   └── schema_reader.py
+│
+├── metadata/
+│   ├── metadata_builder.py
+│   └── metadata_store.json
+│
+├── embeddings/
+│   └── embedder.py
+│
+├── vectorstore/
+│   ├── faiss_store.py
+│   ├── schema_index.faiss
+│   └── schema_docs.json
+│
+├── llm/
+│   ├── prompt_templates.py
+│   └── sql_generator.py
+│
+├── sql_engine/
+│   ├── validator.py
+│   └── executor.py
+│
+├── correction/
+│   └── self_corrector.py
+│
+├── ui/
+│   └── streamlit_app.py
+│
+├── data/
+│   └── sample.db
+│
+├── requirements.txt
+├── .env
+└── README.md
+
+
+============================================================
+4. FILE-BY-FILE PURPOSE
+============================================================
+
+app/config.py
+--------------
+Central place for all project settings:
+- database path
+- metadata path
+- FAISS paths
+- embedding model
+- LLM provider
+- correction attempts
+- API title/version
+
+Why used:
+So we can change from local to Gemini/AWS later without editing many files.
+
+
+database/create_sample_db.py
+-----------------------------
+Creates a local SQLite database with sample data.
+
+Tables:
+- customers
+- products
+- orders
+- order_items
+
+Why used:
+We do not have an existing database or AWS credentials, so this creates a test DB.
+
+
+database/db.py
+---------------
+Creates reusable SQLite database connection.
+
+Why used:
+Avoids writing sqlite3.connect() repeatedly in every file.
+
+
+database/schema_reader.py
+--------------------------
+Reads database schema:
+- table names
+- column names
+- data types
+- primary keys
+- foreign keys
+
+Why used:
+The SQL generator needs the real schema to avoid hallucinated table/column names.
+
+
+metadata/metadata_builder.py
+-----------------------------
+Converts schema into text documents.
+
+Example:
+Table name: products
+Columns:
+- product_id
+- product_name
+- category
+- price
+
+Why used:
+Embeddings and FAISS work with text, so schema must be converted into text.
+
+
+embeddings/embedder.py
+-----------------------
+Uses sentence-transformers to convert schema text into numerical vectors.
+
+Why used:
+Vector search needs embeddings.
+
+
+vectorstore/faiss_store.py
+---------------------------
+Builds and searches FAISS index.
+
+Why used:
+When user asks a question, we retrieve only relevant schema documents instead of
+using the full schema every time.
+
+
+llm/prompt_templates.py
+------------------------
+Contains prompt templates for:
+- SQL generation
+- SQL correction
+
+Why used:
+Keeps prompt instructions separate from Python logic.
+
+
+llm/sql_generator.py
+---------------------
+Generates SQL from user question.
+
+Current:
+- rule-based generation
+
+Future:
+- Gemini
+- OpenAI
+- AWS Bedrock Claude
+
+Why used:
+This is the component that converts natural language into SQL.
+
+
+sql_engine/validator.py
+------------------------
+Validates generated SQL.
+
+Validation steps:
+1. Check query starts with SELECT
+2. Block unsafe keywords like DROP, DELETE, UPDATE
+3. Run EXPLAIN QUERY PLAN
+
+Why used:
+Never execute LLM-generated SQL directly without validation.
+
+
+sql_engine/executor.py
+-----------------------
+Executes validated SQL and returns result as pandas DataFrame.
+
+Why used:
+FastAPI and Streamlit can easily display DataFrame results.
+
+
+correction/self_corrector.py
+-----------------------------
+Main pipeline controller.
+
+It connects:
+Schema search → SQL generation → validation → correction → execution
+
+Why used:
+This is the core brain of the project.
+
+
+app/main.py
+------------
+FastAPI backend.
+
+Endpoints:
+GET /
+POST /ask
+
+Why used:
+Allows Postman, browser docs, or Streamlit UI to access the Text-to-SQL system.
+
+
+ui/streamlit_app.py
+--------------------
+Simple frontend UI.
+
+Why used:
+User can type a question and see:
+- generated SQL
+- query result table
+
+
+============================================================
+5. COMPLETE PROCESS
+============================================================
+
+STEP 1: Create sample SQLite database
+-------------------------------------
+
+Command:
+python -m database.create_sample_db
+
+What happens:
+- data/sample.db is created
+- customers table is created
+- products table is created
+- orders table is created
+- order_items table is created
+- sample rows are inserted
+
+
+STEP 2: Read database schema
+----------------------------
+
+Command:
+python -m database.schema_reader
+
+What happens:
+- SQLite schema is read
+- tables, columns, primary keys, and foreign keys are printed
+
+
+STEP 3: Build metadata documents
+--------------------------------
+
+Command:
+python -m metadata.metadata_builder
+
+What happens:
+- schema is converted into text documents
+- metadata/metadata_store.json is created
+
+
+STEP 4: Build FAISS vector index
+--------------------------------
+
+Command:
+python -m vectorstore.faiss_store
+
+What happens:
+- metadata text is embedded
+- vectors are stored in FAISS
+- vectorstore/schema_index.faiss is created
+- vectorstore/schema_docs.json is created
+
+
+STEP 5: Test full pipeline
+---------------------------
+
+Command:
+python -m correction.self_corrector
+
+What happens:
+- question is passed to the pipeline
+- relevant schema is retrieved
+- SQL is generated
+- SQL is validated
+- SQL is executed
+- result is printed
+
+
+STEP 6: Run FastAPI backend
+----------------------------
+
+Command:
+uvicorn app.main:app --reload
+
+Open:
+http://127.0.0.1:8000/docs
+
+Test body:
+{
+  "question": "Which products generate the highest sales?"
+}
+
+
+STEP 7: Run Streamlit UI
+-------------------------
+
+Command:
+streamlit run ui/streamlit_app.py
+
+What happens:
+- browser UI opens
+- user enters question
+- Streamlit calls FastAPI
+- SQL and result are displayed
+
+
+============================================================
+6. QUERY EXECUTION FLOW EXAMPLE
+============================================================
+
+Question:
+Which products generate the highest sales?
+
+Internal flow:
+1. Question is converted into embedding.
+2. FAISS searches relevant schema.
+3. products and order_items schema are retrieved.
+4. SQL generator creates query.
+5. Validator checks if SQL is safe and valid.
+6. Executor runs SQL on SQLite.
+7. Result is returned.
+
+Generated SQL:
+SELECT 
+    p.product_name,
+    SUM(oi.quantity * oi.unit_price) AS total_sales
+FROM order_items oi
+JOIN products p ON oi.product_id = p.product_id
+GROUP BY p.product_name
+ORDER BY total_sales DESC
+LIMIT 10;
+
+
+============================================================
+7. SELF-CORRECTION FLOW
+============================================================
+
+If generated SQL is wrong:
+
+Example error:
+no such column: Product.ProductName
+
+Then:
+1. Validator catches the error.
+2. Error message is passed to correction module.
+3. SQL generator tries to regenerate fixed SQL.
+4. Validator checks corrected SQL again.
+5. If valid, query is executed.
+6. If still invalid after max attempts, error is returned.
+
+This is similar to the AWS blog, where Athena error messages are used to correct SQL.
+
+
+============================================================
+8. WHY RAG IS USED HERE
+============================================================
+
+Without RAG:
+The LLM may not know the real schema and may generate wrong SQL.
+
+Example wrong SQL:
+SELECT Product.ProductName FROM Product;
+
+But our actual table is:
+products.product_name
+
+With RAG:
+The system retrieves actual schema first and gives it to SQL generator.
+
+This reduces:
+- wrong table names
+- wrong column names
+- wrong joins
+
+
+============================================================
+9. WHY FAISS IS USED
+============================================================
+
+FAISS stores schema embeddings locally.
+
+When user asks:
+"Which city has highest revenue?"
+
+FAISS retrieves relevant tables:
+- customers
+- orders
+- order_items
+
+This keeps SQL generation focused.
+
+
+============================================================
+10. WHY SQL VALIDATION IS USED
+============================================================
+
+LLM-generated SQL can be risky.
+
+So we only allow:
+SELECT queries
+
+We block:
+- INSERT
+- UPDATE
+- DELETE
+- DROP
+- ALTER
+- CREATE
+- TRUNCATE
+
+This protects the database from accidental modification.
+
+
+============================================================
+11. CURRENT LIMITATION
+============================================================
+
+Current SQL generation is rule-based.
+
+That means:
+- It works for known query patterns
+- It may not answer every natural language question
+
+To make it dynamic:
+- Add Gemini API
+- Or OpenAI
+- Or AWS Bedrock Claude
+
+
+============================================================
+12. FUTURE UPGRADE PATH
+============================================================
+
+Phase 1: Local working version
+- SQLite
+- FAISS
+- sentence-transformers
+- rule-based SQL
+
+Phase 2: Gemini upgrade
+- Use Gemini to generate SQL dynamically
+- Use Gemini for SQL correction
+
+Phase 3: PostgreSQL upgrade
+- Replace SQLite with PostgreSQL
+- Update schema reader
+- Update SQL validation
+
+Phase 4: AWS upgrade
+- Glue Data Catalog for metadata
+- Bedrock Titan for embeddings
+- OpenSearch for vector store
+- Bedrock Claude for SQL generation
+- Athena for validation and execution
+
+
+============================================================
+13. COMMANDS SUMMARY
+============================================================
+
+Create DB:
+python -m database.create_sample_db
+
+Read schema:
+python -m database.schema_reader
+
+Build metadata:
+python -m metadata.metadata_builder
+
+Build FAISS:
+python -m vectorstore.faiss_store
+
+Test pipeline:
+python -m correction.self_corrector
+
+Run FastAPI:
+uvicorn app.main:app --reload
+
+Run Streamlit:
+streamlit run ui/streamlit_app.py
+
+
+============================================================
+14. FINAL SUMMARY
+============================================================
+
+This project is a local Text-to-SQL RAG system.
+
+It follows the same core idea from the AWS blog:
+- retrieve schema
+- generate SQL
+- validate SQL
+- correct SQL
+- execute SQL
+
+The current implementation is local and beginner-friendly.
+Later, each local component can be replaced with AWS services or Gemini.

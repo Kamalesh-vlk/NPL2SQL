@@ -1,0 +1,50 @@
+# Python
+
+**pycache**/
+*.py[cod]
+*.pyo
+*.pyd
+
+# Virtual Environment
+
+venv/
+.env/
+.venv/
+
+# Environment variables
+
+.env
+
+# IDE / Editor
+
+.vscode/
+.idea/
+
+# OS files
+
+.DS_Store
+Thumbs.db
+
+# Logs
+
+*.log
+
+# Database files (optional - keep if needed)
+
+*.db
+*.sqlite3
+
+# FAISS / vector store (optional)
+
+*.index
+*.faiss
+
+# Metadata (optional if you want to regenerate)
+
+metadata_store.json
+
+# Build files
+
+dist/
+build/
+*.egg-info/

@@ -1,0 +1,18 @@
+[
+    {
+        "table_name": "customers",
+        "content": "Table name: customers\n\nColumns:\n- customer_id (INTEGER) PRIMARY KEY\n- customer_name (TEXT)  NOT NULL\n- email (TEXT)\n- city (TEXT)\n\nForeign key relationships:\nNo foreign keys found.\n\nPurpose:\nThis table stores information related to customers."
+    },
+    {
+        "table_name": "products",
+        "content": "Table name: products\n\nColumns:\n- product_id (INTEGER) PRIMARY KEY\n- product_name (TEXT)  NOT NULL\n- category (TEXT)\n- price (REAL)\n\nForeign key relationships:\nNo foreign keys found.\n\nPurpose:\nThis table stores information related to products."
+    },
+    {
+        "table_name": "orders",
+        "content": "Table name: orders\n\nColumns:\n- order_id (INTEGER) PRIMARY KEY\n- customer_id (INTEGER)  NOT NULL\n- order_date (TEXT)\n- status (TEXT)\n\nForeign key relationships:\n- customer_id references customers.customer_id\n\nPurpose:\nThis table stores information related to orders."
+    },
+    {
+        "table_name": "order_items",
+        "content": "Table name: order_items\n\nColumns:\n- order_item_id (INTEGER) PRIMARY KEY\n- order_id (INTEGER)  NOT NULL\n- product_id (INTEGER)  NOT NULL\n- quantity (INTEGER)\n- unit_price (REAL)\n\nForeign key relationships:\n- product_id references products.product_id\n- order_id references orders.order_id\n\nPurpose:\nThis table stores information related to order_items."
+    }
+]
