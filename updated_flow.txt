@@ -1,0 +1,295 @@
+UPGRADED TEXT-TO-SQL RAG WORKFLOW
+
+============================================================
+1. USER QUESTION
+============================================================
+
+User enters a natural language question.
+
+Example:
+"Show top 5 customers who spent the most money"
+
+
+============================================================
+2. INTENT DETECTION
+============================================================
+
+System identifies what type of SQL task the user wants.
+
+Possible intents:
+- COUNT
+- FILTER
+- AGGREGATION
+- RANKING
+- JOIN
+- DATE_FILTER
+- GROUP_BY
+- COMPARISON
+- UNKNOWN
+
+Example:
+Question:
+"Show top 5 customers who spent the most money"
+
+Detected intent:
+AGGREGATION + RANKING + JOIN
+
+Why:
+The query needs SUM, ORDER BY, LIMIT, and joins between customers, orders, and order_items.
+
+
+============================================================
+3. SCHEMA RETRIEVAL USING RAG
+============================================================
+
+The question is converted into an embedding.
+
+FAISS searches the schema metadata and retrieves relevant tables.
+
+Example retrieved tables:
+- customers
+- orders
+- order_items
+
+Why:
+The LLM should only use real table names and column names.
+
+
+============================================================
+4. PROMPT BUILDING
+============================================================
+
+System builds a prompt using:
+
+- user question
+- detected intent
+- relevant schema
+- SQL rules
+- database type: SQLite
+- safety rules
+
+Prompt tells the LLM:
+
+- Generate only SELECT queries
+- Use only given schema
+- Do not invent columns
+- Use SQLite syntax
+- Return only SQL
+
+
+============================================================
+5. SQL GENERATION USING LLM
+============================================================
+
+Gemini receives the prompt and generates SQL.
+
+Example:
+
+SELECT
+    c.customer_name,
+    SUM(oi.quantity * oi.unit_price) AS total_spent
+FROM customers c
+JOIN orders o ON c.customer_id = o.customer_id
+JOIN order_items oi ON o.order_id = oi.order_id
+GROUP BY c.customer_name
+ORDER BY total_spent DESC
+LIMIT 5;
+
+
+============================================================
+6. SQL SAFETY CHECK
+============================================================
+
+Before execution, system checks:
+
+Allowed:
+- SELECT
+
+Blocked:
+- INSERT
+- UPDATE
+- DELETE
+- DROP
+- ALTER
+- CREATE
+- TRUNCATE
+- REPLACE
+
+Why:
+LLM-generated SQL should never directly modify the database.
+
+
+============================================================
+7. SQL VALIDATION
+============================================================
+
+System validates SQL using:
+
+EXPLAIN QUERY PLAN <generated_sql>
+
+This checks:
+- table names exist
+- column names exist
+- SQL syntax is valid
+- joins are valid
+
+
+============================================================
+8. IF SQL IS VALID
+============================================================
+
+System executes SQL on SQLite.
+
+Then returns:
+
+- detected intent
+- generated SQL
+- query result
+- success = true
+
+
+============================================================
+9. IF SQL IS WRONG
+============================================================
+
+Example wrong SQL:
+
+SELECT Product.ProductName
+FROM Product;
+
+SQLite error:
+
+no such table: Product
+
+Then system sends this back to Gemini:
+
+- original user question
+- detected intent
+- schema context
+- wrong SQL
+- database error message
+
+Gemini compares the wrong SQL with the real schema and generates corrected SQL.
+
+
+============================================================
+10. ITERATIVE SELF-CORRECTION LOOP
+============================================================
+
+Attempt 1:
+Generated SQL fails.
+
+Attempt 2:
+Corrected SQL is generated and validated.
+
+Attempt 3:
+If still wrong, try one more correction.
+
+After max attempts:
+- If valid, execute SQL
+- If still invalid, return error clearly
+
+Recommended max attempts:
+2 or 3
+
+
+============================================================
+11. CORRECTION HISTORY
+============================================================
+
+The system should store every correction attempt.
+
+Example response:
+
+{
+  "success": true,
+  "intent": "AGGREGATION_RANKING_JOIN",
+  "original_sql": "wrong SQL here",
+  "final_sql": "corrected SQL here",
+  "correction_history": [
+    {
+      "attempt": 1,
+      "wrong_sql": "SELECT Product.ProductName FROM Product;",
+      "error": "no such table: Product",
+      "corrected_sql": "SELECT p.product_name FROM products p;"
+    }
+  ],
+  "data": [...]
+}
+
+
+============================================================
+12. FINAL RESPONSE TO USER
+============================================================
+
+Streamlit should show:
+
+1. User question
+2. Detected intent
+3. Generated SQL
+4. Correction history if any
+5. Final SQL
+6. Result table
+
+
+============================================================
+FINAL UPGRADED ARCHITECTURE
+============================================================
+
+Streamlit UI
+   ↓
+FastAPI /ask endpoint
+   ↓
+Intent Detector
+   ↓
+FAISS Schema Retriever
+   ↓
+Prompt Builder
+   ↓
+Gemini SQL Generator
+   ↓
+SQL Safety Validator
+   ↓
+SQLite Query Validator
+   ↓
+If error → Gemini SQL Corrector
+   ↓
+Correction History Tracker
+   ↓
+SQL Executor
+   ↓
+Final Response
+
+
+============================================================
+FILES TO ADD / UPDATE
+============================================================
+
+ADD:
+llm/intent_detector.py
+
+UPDATE:
+llm/prompt_templates.py
+llm/sql_generator.py
+correction/self_corrector.py
+app/main.py
+ui/streamlit_app.py
+.env
+requirements.txt
+
+
+============================================================
+MAIN DIFFERENCE FROM CURRENT VERSION
+============================================================
+
+Current version:
+Rule-based SQL only.
+
+Upgraded version:
+Gemini generates SQL dynamically and fixes wrong SQL using error feedback.
+
+Current:
+User question → hardcoded rule → SQL
+
+Upgraded:
+User question → intent → schema RAG → Gemini → validation → correction → execution

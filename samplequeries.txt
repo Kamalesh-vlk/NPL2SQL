@@ -1,0 +1,149 @@
+1. How many customers are there?
+Intent: COUNT
+
+2. How many products are available?
+Intent: COUNT
+
+3. How many orders are there?
+Intent: COUNT
+
+4. How many completed orders are there?
+Intent: COUNT + FILTER
+
+5. How many pending orders are there?
+Intent: COUNT + FILTER
+
+6. How many cancelled orders are there?
+Intent: COUNT + FILTER
+
+7. Show all customers from Chennai.
+Intent: FILTER
+
+8. Show all customers from Bangalore.
+Intent: FILTER
+
+9. Show all products in Electronics category.
+Intent: FILTER
+
+10. Show all products in Furniture category.
+Intent: FILTER
+
+11. Show products with price greater than 10000.
+Intent: FILTER + COMPARISON
+
+12. Show products with price less than 5000.
+Intent: FILTER + COMPARISON
+
+13. Show top 5 most expensive products.
+Intent: RANKING + FILTER
+
+14. Show cheapest 5 products.
+Intent: RANKING
+
+15. What is the total revenue?
+Intent: AGGREGATION
+
+16. What is the total revenue from completed orders?
+Intent: AGGREGATION + FILTER
+
+17. Which products generate the highest sales?
+Intent: AGGREGATION + RANKING + JOIN
+
+18. Show top 10 products by revenue.
+Intent: AGGREGATION + RANKING + JOIN
+
+19. Show top 5 customers who spent the most money.
+Intent: AGGREGATION + RANKING + JOIN
+
+20. Which customer spent the highest amount?
+Intent: AGGREGATION + RANKING + JOIN
+
+21. Show revenue by city.
+Intent: AGGREGATION + GROUP_BY + JOIN
+
+22. Which city has the highest revenue?
+Intent: AGGREGATION + GROUP_BY + RANKING + JOIN
+
+23. Show revenue by product category.
+Intent: AGGREGATION + GROUP_BY + JOIN
+
+24. Which product category has the highest revenue?
+Intent: AGGREGATION + GROUP_BY + RANKING + JOIN
+
+25. Show number of orders by status.
+Intent: COUNT + GROUP_BY
+
+26. Show total quantity sold by product.
+Intent: AGGREGATION + GROUP_BY + JOIN
+
+27. Which product sold the most quantity?
+Intent: AGGREGATION + RANKING + JOIN
+
+28. Show average product price by category.
+Intent: AGGREGATION + GROUP_BY
+
+29. Show maximum product price by category.
+Intent: AGGREGATION + GROUP_BY
+
+30. Show minimum product price by category.
+Intent: AGGREGATION + GROUP_BY
+
+31. Show customers and their total order count.
+Intent: COUNT + GROUP_BY + JOIN
+
+32. Which customer placed the most orders?
+Intent: COUNT + GROUP_BY + RANKING + JOIN
+
+33. Show orders placed in the last 30 days.
+Intent: DATE_FILTER
+
+34. Show revenue generated in the last 30 days.
+Intent: AGGREGATION + DATE_FILTER + JOIN
+
+35. Show orders placed in 2026.
+Intent: DATE_FILTER
+
+36. Show monthly revenue.
+Intent: AGGREGATION + GROUP_BY + DATE_FILTER + JOIN
+
+37. Show monthly order count.
+Intent: COUNT + GROUP_BY + DATE_FILTER
+
+38. Show completed orders with customer names.
+Intent: FILTER + JOIN
+
+39. Show pending orders with customer names.
+Intent: FILTER + JOIN
+
+40. Show cancelled orders with customer names.
+Intent: FILTER + JOIN
+
+41. Show product-wise total sales quantity and revenue.
+Intent: AGGREGATION + GROUP_BY + JOIN
+
+42. Show city-wise number of customers.
+Intent: COUNT + GROUP_BY
+
+43. Which city has the most customers?
+Intent: COUNT + GROUP_BY + RANKING
+
+44. Show category-wise number of products.
+Intent: COUNT + GROUP_BY
+
+45. Which category has the most products?
+Intent: COUNT + GROUP_BY + RANKING
+
+46. Show order details with customer name and product name.
+Intent: JOIN
+
+47. Show completed order details with customer name and product name.
+Intent: JOIN + FILTER
+
+48. Show top 5 cities by completed order revenue.
+Intent: AGGREGATION + RANKING + GROUP_BY + FILTER + JOIN
+
+49. Show customers who have spent more than 50000.
+Intent: AGGREGATION + GROUP_BY + HAVING + JOIN
+
+50. Show products that generated revenue more than 100000.
+Intent: AGGREGATION + GROUP_BY + HAVING + JOIN

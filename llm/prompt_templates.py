@@ -1,27 +1,20 @@
 # llm/prompt_templates.py
 
 """
-Prompt templates used by the SQL generator.
-
-WHY THIS FILE IS USED:
-- Prompts should be separated from logic.
-- This makes SQL behavior easier to tune later.
+Prompt templates for SQL generation and correction.
 """
 
 TEXT_TO_SQL_PROMPT = """
-You are an expert SQLite SQL generator.
+You are an expert SQLite Text-to-SQL generator.
 
-Your task:
-Convert the user's natural language question into a valid SQLite SQL query.
+Task:
+Convert the user question into a valid SQLite SELECT query.
 
-Rules:
-1. Use only the tables and columns provided in the schema context.
-2. Do not invent table names.
-3. Do not invent column names.
-4. Generate only SELECT queries.
-5. Do not generate INSERT, UPDATE, DELETE, DROP, ALTER, or CREATE queries.
-6. Use SQLite syntax only.
-7. Return only the SQL query. No explanation.
+Detected Intent:
+{intent}
+
+Intent Reason:
+{intent_reason}
 
 Schema Context:
 {schema_context}
@@ -29,25 +22,34 @@ Schema Context:
 User Question:
 {question}
 
+Rules:
+1. Use only the tables and columns shown in Schema Context.
+2. Do not invent table names.
+3. Do not invent column names.
+4. Generate only SELECT queries.
+5. Do not generate INSERT, UPDATE, DELETE, DROP, ALTER, CREATE, TRUNCATE, or REPLACE.
+6. Use valid SQLite syntax.
+7. Use proper JOINs based on foreign key relationships.
+8. Return only SQL. No markdown. No explanation.
+
 SQL Query:
 """
 
 
 SELF_CORRECTION_PROMPT = """
-You are an expert SQLite SQL fixer.
+You are an expert SQLite SQL correction assistant.
 
-The previous SQL query failed.
+The previous SQL query failed during validation.
 
 Your task:
-Fix the SQL query using only the schema context and error message.
+Compare the failed SQL with the schema context and error message.
+Then generate a corrected SQLite SELECT query.
 
-Rules:
-1. Use only the tables and columns provided in the schema context.
-2. Do not invent table names.
-3. Do not invent column names.
-4. Generate only SELECT queries.
-5. Use SQLite syntax only.
-6. Return only the corrected SQL query. No explanation.
+Detected Intent:
+{intent}
+
+Intent Reason:
+{intent_reason}
 
 Schema Context:
 {schema_context}
@@ -58,8 +60,15 @@ User Question:
 Failed SQL:
 {failed_sql}
 
-SQL Error:
+Database Error:
 {error_message}
+
+Rules:
+1. Use only the tables and columns shown in Schema Context.
+2. Fix the exact table/column/syntax issue from the error.
+3. Generate only SELECT queries.
+4. Use valid SQLite syntax.
+5. Return only corrected SQL. No markdown. No explanation.
 
 Corrected SQL Query:
 """

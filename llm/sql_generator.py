@@ -3,10 +3,9 @@
 """
 SQL generation module.
 
-WHY THIS FILE IS USED:
-- Converts user question into SQL.
-- Currently supports rule-based SQL.
-- Later can support Gemini / Bedrock / OpenAI.
+Supports:
+1. rules  - local rule-based generation
+2. gemini - Gemini LLM generation
 """
 
 from app.config import LLM_PROVIDER, GEMINI_API_KEY, LLM_MODEL_NAME
@@ -15,22 +14,12 @@ from llm.prompt_templates import TEXT_TO_SQL_PROMPT, SELF_CORRECTION_PROMPT
 
 class SQLGenerator:
     """
-    SQL generator class.
-
-    Current default:
-    - rules
-
-    Future:
-    - gemini
-    - bedrock
-    - openai
+    Generates and corrects SQL.
     """
 
     def __init__(self):
         self.provider = LLM_PROVIDER
 
-        # Gemini setup is optional.
-        # It runs only when LLM_PROVIDER=gemini.
         if self.provider == "gemini":
             if not GEMINI_API_KEY:
                 raise ValueError("GEMINI_API_KEY is missing in .env")
@@ -42,45 +31,53 @@ class SQLGenerator:
         else:
             self.model = None
 
-    def generate_sql(self, question, schema_context):
+    def generate_sql(self, question, schema_context, intent_info):
         """
-        Main SQL generation method.
-        """
-
-        if self.provider == "gemini":
-            return self.generate_with_gemini(question, schema_context)
-
-        return self.generate_with_rules(question)
-
-    def correct_sql(self, question, schema_context, failed_sql, error_message):
-        """
-        Corrects failed SQL.
-
-        With Gemini:
-        - sends failed SQL and error message to LLM.
-
-        With rules:
-        - regenerates SQL from rules.
+        Generate SQL using selected provider.
         """
 
         if self.provider == "gemini":
-            return self.correct_with_gemini(
-                question,
-                schema_context,
-                failed_sql,
-                error_message
+            return self.generate_with_gemini(
+                question=question,
+                schema_context=schema_context,
+                intent_info=intent_info
             )
 
         return self.generate_with_rules(question)
 
-    def generate_with_gemini(self, question, schema_context):
+    def correct_sql(
+        self,
+        question,
+        schema_context,
+        intent_info,
+        failed_sql,
+        error_message
+    ):
         """
-        Generates SQL using Gemini.
+        Correct failed SQL using selected provider.
+        """
+
+        if self.provider == "gemini":
+            return self.correct_with_gemini(
+                question=question,
+                schema_context=schema_context,
+                intent_info=intent_info,
+                failed_sql=failed_sql,
+                error_message=error_message
+            )
+
+        return self.generate_with_rules(question)
+
+    def generate_with_gemini(self, question, schema_context, intent_info):
+        """
+        Generate SQL using Gemini.
         """
 
         prompt = TEXT_TO_SQL_PROMPT.format(
             question=question,
-            schema_context=schema_context
+            schema_context=schema_context,
+            intent=intent_info["intent"],
+            intent_reason=intent_info["reason"]
         )
 
         response = self.model.generate_content(prompt)
@@ -91,16 +88,19 @@ class SQLGenerator:
         self,
         question,
         schema_context,
+        intent_info,
         failed_sql,
         error_message
     ):
         """
-        Corrects SQL using Gemini.
+        Correct SQL using Gemini.
         """
 
         prompt = SELF_CORRECTION_PROMPT.format(
             question=question,
             schema_context=schema_context,
+            intent=intent_info["intent"],
+            intent_reason=intent_info["reason"],
             failed_sql=failed_sql,
             error_message=error_message
         )
@@ -111,34 +111,35 @@ class SQLGenerator:
 
     def clean_sql(self, text):
         """
-        Cleans LLM output.
-
-        WHY:
-        LLMs may return:
-        ```sql
-        SELECT ...
-        ```
-
-        We need only pure SQL.
+        Remove markdown formatting from LLM output.
         """
 
         text = text.strip()
-
         text = text.replace("```sql", "")
         text = text.replace("```", "")
-
         return text.strip()
 
     def generate_with_rules(self, question):
         """
-        Simple local rule-based SQL generator.
+        Local fallback SQL generator.
 
-        WHY THIS EXISTS:
-        - So project works without API keys.
-        - Useful for testing full pipeline locally.
+        Used when LLM_PROVIDER=rules.
         """
 
         q = question.lower()
+
+        if "top" in q and "customer" in q and ("spent" in q or "money" in q):
+            return """
+SELECT 
+    c.customer_name,
+    SUM(oi.quantity * oi.unit_price) AS total_spent
+FROM customers c
+JOIN orders o ON c.customer_id = o.customer_id
+JOIN order_items oi ON o.order_id = oi.order_id
+GROUP BY c.customer_name
+ORDER BY total_spent DESC
+LIMIT 5;
+""".strip()
 
         if "top" in q and "product" in q:
             return """
@@ -164,7 +165,7 @@ ORDER BY total_sales DESC
 LIMIT 10;
 """.strip()
 
-        if "sales by city" in q or "revenue by city" in q:
+        if "sales by city" in q or "revenue by city" in q or "city has highest revenue" in q:
             return """
 SELECT 
     c.city,
@@ -184,19 +185,6 @@ SELECT
 FROM orders
 GROUP BY status
 ORDER BY total_orders DESC;
-""".strip()
-
-        if "customer" in q and "most" in q and "spent" in q:
-            return """
-SELECT 
-    c.customer_name,
-    SUM(oi.quantity * oi.unit_price) AS total_spent
-FROM customers c
-JOIN orders o ON c.customer_id = o.customer_id
-JOIN order_items oi ON o.order_id = oi.order_id
-GROUP BY c.customer_name
-ORDER BY total_spent DESC
-LIMIT 10;
 """.strip()
 
         if "category" in q and ("sales" in q or "revenue" in q):
@@ -229,14 +217,3 @@ GROUP BY p.product_name
 ORDER BY total_sales DESC
 LIMIT 10;
 """.strip()
-
-
-if __name__ == "__main__":
-    generator = SQLGenerator()
-
-    sql = generator.generate_sql(
-        question="Which products generate the highest sales?",
-        schema_context=""
-    )
-
-    print(sql)

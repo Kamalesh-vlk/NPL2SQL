@@ -1,19 +1,10 @@
 # ui/streamlit_app.py
 
-"""
-Streamlit frontend.
-
-WHY THIS FILE IS USED:
-- Gives a simple UI for asking natural language questions.
-- Shows generated SQL and query result.
-"""
-
 import requests
 import streamlit as st
 import pandas as pd
 
 
-# FastAPI endpoint URL
 API_URL = "http://127.0.0.1:8000/ask"
 
 
@@ -23,23 +14,19 @@ st.set_page_config(
     layout="wide"
 )
 
-st.title("🧠 Local Text-to-SQL RAG")
-
-st.write(
-    "Ask a natural language question. "
-    "The system will generate SQL and run it on SQLite."
-)
+st.title("🧠 Text-to-SQL RAG with Gemini")
+st.write("Ask a natural language question and get intent, SQL, correction history, and result.")
 
 question = st.text_input(
     "Enter your question:",
-    placeholder="Example: Which products generate the highest sales?"
+    placeholder="Example: Show top 5 customers who spent the most money"
 )
 
 if st.button("Generate SQL"):
     if not question.strip():
         st.warning("Please enter a question.")
     else:
-        with st.spinner("Generating SQL and running query..."):
+        with st.spinner("Generating SQL..."):
             response = requests.post(
                 API_URL,
                 json={"question": question}
@@ -50,16 +37,24 @@ if st.button("Generate SQL"):
         else:
             result = response.json()
 
-            st.subheader("Generated SQL")
-            st.code(result["sql"], language="sql")
+            st.subheader("Detected Intent")
+            st.json(result["intent"])
+
+            st.subheader("Original SQL")
+            st.code(result["original_sql"], language="sql")
+
+            if result["correction_history"]:
+                st.subheader("Correction History")
+                st.json(result["correction_history"])
+
+            st.subheader("Final SQL")
+            st.code(result["final_sql"], language="sql")
 
             if result["success"]:
                 st.subheader("Query Result")
 
-                data = result["data"]
-
-                if data:
-                    df = pd.DataFrame(data)
+                if result["data"]:
+                    df = pd.DataFrame(result["data"])
                     st.dataframe(df, use_container_width=True)
                 else:
                     st.info("Query executed successfully, but no rows returned.")
